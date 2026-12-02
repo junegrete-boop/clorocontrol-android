@@ -1,0 +1,6 @@
+R_DEF: Internal format may change without notice
+local
+drawable ic_launcher
+drawable logo_ariztia
+string app_name
+style Theme.Cloro

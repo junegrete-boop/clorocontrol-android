@@ -1,0 +1,4 @@
+cl.duoc.cloro.test.app-androidTest-0 C:\Users\julio\Downloads\CloroControl\CloroControl\app\build\generated\res\resValues\androidTest\debug
+cl.duoc.cloro.test.app-mergeDebugAndroidTestResources-1 C:\Users\julio\Downloads\CloroControl\CloroControl\app\build\intermediates\incremental\debugAndroidTest\mergeDebugAndroidTestResources\merged.dir
+cl.duoc.cloro.test.app-mergeDebugAndroidTestResources-2 C:\Users\julio\Downloads\CloroControl\CloroControl\app\build\intermediates\incremental\debugAndroidTest\mergeDebugAndroidTestResources\stripped.dir
+cl.duoc.cloro.test.app-debugAndroidTest-3 C:\Users\julio\Downloads\CloroControl\CloroControl\app\build\intermediates\merged_res\debugAndroidTest\mergeDebugAndroidTestResources

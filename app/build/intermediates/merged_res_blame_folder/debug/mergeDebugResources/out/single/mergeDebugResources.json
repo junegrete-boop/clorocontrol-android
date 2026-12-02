@@ -1,0 +1,10 @@
+[
+    {
+        "merged": "cl.duoc.cloro.app-debug-52:/drawable_ic_launcher.xml.flat",
+        "source": "cl.duoc.cloro.app-main-54:/drawable/ic_launcher.xml"
+    },
+    {
+        "merged": "cl.duoc.cloro.app-debug-52:/drawable_logo_ariztia.png.flat",
+        "source": "cl.duoc.cloro.app-main-54:/drawable/logo_ariztia.png"
+    }
+]
