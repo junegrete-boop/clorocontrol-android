@@ -2,9 +2,8 @@
 **CloroControl** – Monitoreo de Cloro Libre en Planta y Granjas (DSY1105)
 
 ## 2. Integrantes
-* Julio Gustavo Negrete Figueroa
-* [Nombre y Apellido de tu compañero/a]
-* **Equipo:** N° [Tu número de equipo]
+* Julio Negrete
+* Cristobal Cerda
 
 ## 3. Funcionalidades
 * Inicio de sesión con roles (`OPERARIO`, `SUPERVISOR`, `JEFATURA`) conectado a microservicio propio.
