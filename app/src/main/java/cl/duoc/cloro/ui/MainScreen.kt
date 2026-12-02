@@ -98,7 +98,7 @@ fun MainScreen(vm: AppViewModel, onPunto: (String) -> Unit, onAlerta: (Long) -> 
     }
 }
 
-/** Pestaña "Panel": resumen de estados y la lista de puntos por granja. */
+/** Pestaña "Panel": resumen de estados, API externa, microservicios y puntos por granja. */
 @Composable
 fun PanelTab(vm: AppViewModel, onPunto: (String) -> Unit) {
     val puntos by vm.puntos.collectAsState()
@@ -127,11 +127,15 @@ fun PanelTab(vm: AppViewModel, onPunto: (String) -> Unit) {
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer)) {
                     Text(
                         (if (!internet) "Sin conexión: mostrando datos guardados. " else "") +
-                            (if (pendientes > 0) "$pendientes medición(es) pendiente(s) de sincronizar." else ""),
+                                (if (pendientes > 0) "$pendientes medición(es) pendiente(s) de sincronizar." else ""),
                         Modifier.padding(12.dp)
                     )
                 }
             }
+        }
+        // API Externa (Open-Meteo) + CRUD real con los 4 microservicios en MySQL
+        item {
+            PanelRemotoSection()
         }
         // Puntos agrupados por granja
         puntos.groupBy { it.punto.granja }.forEach { (granja, lista) ->
