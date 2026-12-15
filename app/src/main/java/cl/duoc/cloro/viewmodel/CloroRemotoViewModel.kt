@@ -73,6 +73,49 @@ class CloroRemotoViewModel(
         cargarClima()
     }
 
+    fun crearPunto(nombre: String, granja: String, ubicacion: String) {
+        if (nombre.isBlank() || granja.isBlank()) {
+            _uiState.value = _uiState.value.copy(error = "Nombre y granja son obligatorios")
+            return
+        }
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(cargando = true, error = null)
+            try {
+                repository.crearPunto(PuntoDto(nombre = nombre.trim(), granja = granja.trim(), ubicacion = ubicacion.trim()))
+                _uiState.value = _uiState.value.copy(puntos = repository.listarPuntos(), cargando = false)
+            } catch (e: Exception) {
+                _uiState.value = _uiState.value.copy(cargando = false, error = "Error al crear punto: ${e.message}")
+            }
+        }
+    }
+
+    fun actualizarPunto(id: Long, nombre: String, granja: String, ubicacion: String) {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(cargando = true, error = null)
+            try {
+                repository.actualizarPunto(id, PuntoDto(id = id, nombre = nombre.trim(), granja = granja.trim(), ubicacion = ubicacion.trim()))
+                _uiState.value = _uiState.value.copy(puntos = repository.listarPuntos(), cargando = false)
+            } catch (e: Exception) {
+                _uiState.value = _uiState.value.copy(cargando = false, error = "Error al actualizar punto: ${e.message}")
+            }
+        }
+    }
+
+    fun eliminarPunto(id: Long) {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(cargando = true, error = null)
+            try {
+                if (repository.eliminarPunto(id)) {
+                    _uiState.value = _uiState.value.copy(puntos = repository.listarPuntos(), cargando = false)
+                } else {
+                    _uiState.value = _uiState.value.copy(cargando = false, error = "No se pudo eliminar el punto")
+                }
+            } catch (e: Exception) {
+                _uiState.value = _uiState.value.copy(cargando = false, error = "Error al eliminar punto: ${e.message}")
+            }
+        }
+    }
+
     fun registrarMedicion(puntoId: Long, ppm: Double, lat: Double?, lon: Double?, fechaHora: String) {
         val estado = clasificarPpm(ppm)
         if (estado == "INVALIDO") {
@@ -112,6 +155,24 @@ class CloroRemotoViewModel(
                 )
             } catch (e: Exception) {
                 _uiState.value = _uiState.value.copy(cargando = false, error = "No se pudo guardar medición: ${e.message}")
+            }
+        }
+    }
+
+    fun actualizarMedicion(medicion: MedicionDto, nuevoPpm: Double) {
+        val id = medicion.id ?: return
+        val estado = clasificarPpm(nuevoPpm)
+        if (estado == "INVALIDO") {
+            _uiState.value = _uiState.value.copy(error = "El valor de ppm no puede ser negativo")
+            return
+        }
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(cargando = true, error = null)
+            try {
+                repository.actualizarMedicion(id, medicion.copy(ppm = nuevoPpm, estado = estado))
+                _uiState.value = _uiState.value.copy(mediciones = repository.listarMediciones(), cargando = false)
+            } catch (e: Exception) {
+                _uiState.value = _uiState.value.copy(cargando = false, error = "Error al actualizar medición: ${e.message}")
             }
         }
     }
@@ -156,8 +217,8 @@ class CloroRemotoViewModel(
 
     fun cerrarAlerta(alerta: AlertaDto) {
         val rol = _uiState.value.usuarioActual?.rol
-        if (rol != "SUPERVISOR" && rol != "JEFATURA") {
-            _uiState.value = _uiState.value.copy(error = "Solo Supervisor o Jefatura puede cerrar alertas")
+        if (rol != "SUPERVISOR" && rol != "JEFATURA" && rol != "ADMINISTRADOR") {
+            _uiState.value = _uiState.value.copy(error = "Solo Supervisor, Jefatura o Administrador puede cerrar alertas")
             return
         }
         if (alerta.accionCorrectiva.isNullOrBlank()) {
@@ -184,9 +245,7 @@ class CloroRemotoViewModel(
             try {
                 val clima = repository.obtenerClimaActual()
                 _uiState.value = _uiState.value.copy(clima = clima)
-            } catch (_: Exception) {
-                // La API externa no bloquea el flujo de los microservicios propios
-            }
+            } catch (_: Exception) { }
         }
     }
 }

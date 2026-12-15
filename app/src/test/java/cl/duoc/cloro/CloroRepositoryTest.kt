@@ -46,6 +46,20 @@ class CloroRepositoryTest {
     }
 
     @Test
+    fun `gestion completa de usuarios registro recuperacion y perfil`() = runTest {
+        val nuevo = UsuarioDto(4L, "Admin", "admin@demo.cl", "admin123", "ADMINISTRADOR")
+        coEvery { usuariosApi.crear(nuevo) } returns Response.success(nuevo)
+        coEvery { usuariosApi.recuperarPassword(RecuperarPasswordRequest("admin@demo.cl", "nueva123")) } returns Response.success(nuevo)
+        coEvery { usuariosApi.actualizar(4L, nuevo) } returns nuevo
+        coEvery { usuariosApi.eliminar(4L) } returns Response.success(Unit)
+
+        assertEquals("ADMINISTRADOR", repository.registrarUsuario(nuevo)?.rol)
+        assertTrue(repository.recuperarPassword("admin@demo.cl", "nueva123"))
+        assertEquals("Admin", repository.actualizarUsuario(4L, nuevo).nombre)
+        assertTrue(repository.eliminarUsuario(4L))
+    }
+
+    @Test
     fun `CRUD de puntos llama a los endpoints correctos`() = runTest {
         val punto = PuntoDto(1L, "Estanque 1", "Granja Norte")
         coEvery { puntosApi.listar() } returns listOf(punto)

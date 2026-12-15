@@ -13,6 +13,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Error
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -26,11 +27,10 @@ private fun textoEstado(e: String) = when (e) {
     else -> "Cerrada"
 }
 
-// ---------------------------------------------------------------- Lista de alertas
 @Composable
 fun AlertasTab(vm: AppViewModel, onAlerta: (Long) -> Unit) {
     val alertas by vm.alertas.collectAsState()
-    var filtro by remember { mutableIntStateOf(0) }       // 0 = abiertas, 1 = cerradas, 2 = todas
+    var filtro by remember { mutableIntStateOf(0) }
 
     val mostradas = when (filtro) {
         0 -> alertas.filter { it.estado != "CERRADA" }
@@ -69,7 +69,6 @@ fun AlertasTab(vm: AppViewModel, onAlerta: (Long) -> Unit) {
     }
 }
 
-// ---------------------------------------------------------------- Detalle de una alerta
 @Composable
 fun AlertaDetalleScreen(vm: AppViewModel, id: Long, onVolver: () -> Unit, onAccion: (Long) -> Unit) {
     val alerta by remember(id) { vm.alerta(id) }.collectAsState(initial = null)
@@ -94,21 +93,7 @@ fun AlertaDetalleScreen(vm: AppViewModel, id: Long, onVolver: () -> Unit, onAcci
             return@Scaffold
         }
         val rol = usuario?.rol
-
-        // Qué hacer según el tipo de desviación (cada una tiene su procedimiento)
-        val pasos = if (a.desviacion == "INSUFICIENTE") listOf(
-            "Informar al supervisor responsable",
-            "Verificar con una segunda lectura",
-            "Revisar el dosificador y el nivel de cloro",
-            "Corregir la dosificación y registrar la acción",
-            "Hacer una nueva medición y confirmar el rango normal"
-        ) else listOf(
-            "Informar al supervisor responsable",
-            "Verificar con una segunda lectura",
-            "Reducir o suspender la dosificación de cloro",
-            "Purgar o diluir la línea de agua",
-            "Registrar la acción y hacer una nueva medición"
-        )
+        val protocolo: ProtocoloCloro = FabricaProtocoloCloro.crear(a.ppm)
 
         LazyColumn(Modifier.padding(padding), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item {
@@ -126,17 +111,16 @@ fun AlertaDetalleScreen(vm: AppViewModel, id: Long, onVolver: () -> Unit, onAcci
             item {
                 Card {
                     Column(Modifier.padding(16.dp)) {
-                        Text("Procedimiento sugerido", fontWeight = FontWeight.Bold)
-                        pasos.forEachIndexed { i, paso -> Text("${i + 1}. $paso") }
+                        Text(protocolo.tituloProtocolo(), fontWeight = FontWeight.Bold)
+                        protocolo.pasosOperativos().forEachIndexed { i, paso -> Text("${i + 1}. $paso") }
                     }
                 }
             }
-            // Botones: solo si la alerta está abierta y el usuario no es jefatura
             if (a.estado != "CERRADA" && rol != null && rol != Rol.JEFATURA) {
                 item {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(onClick = { onAccion(id) }, Modifier.weight(1f)) { Text("Registrar acción") }
-                        if (rol == Rol.SUPERVISOR) {
+                        if (rol == Rol.SUPERVISOR || rol == Rol.ADMINISTRADOR) {
                             FilledTonalButton(onClick = { confirmarCierre = true }, Modifier.weight(1f)) { Text("Cerrar alerta") }
                         }
                     }
@@ -155,7 +139,6 @@ fun AlertaDetalleScreen(vm: AppViewModel, id: Long, onVolver: () -> Unit, onAcci
         }
     }
 
-    // Ventanita de confirmación para cerrar
     if (confirmarCierre) {
         AlertDialog(
             onDismissRequest = { confirmarCierre = false },
@@ -167,7 +150,6 @@ fun AlertaDetalleScreen(vm: AppViewModel, id: Long, onVolver: () -> Unit, onAcci
     }
 }
 
-// ---------------------------------------------------------------- Formulario de acción correctiva
 @Composable
 fun AccionScreen(vm: AppViewModel, alertaId: Long, onVolver: () -> Unit) {
     val alerta by remember(alertaId) { vm.alerta(alertaId) }.collectAsState(initial = null)
@@ -195,13 +177,16 @@ fun AccionScreen(vm: AppViewModel, alertaId: Long, onVolver: () -> Unit) {
                 value = descripcion, onValueChange = { descripcion = it.take(300) },
                 label = { Text("Descripción de la acción") }, minLines = 3,
                 isError = errorDescripcion != null,
+                trailingIcon = { if (errorDescripcion != null) Icon(Icons.Default.Error, "Error", tint = MaterialTheme.colorScheme.error) },
                 supportingText = { Text(errorDescripcion ?: "${descripcion.length}/300") },
                 modifier = Modifier.fillMaxWidth()
             )
             OutlinedTextField(
                 value = responsable, onValueChange = { responsable = it },
                 label = { Text("Responsable") }, singleLine = true,
-                isError = errorResponsable != null, supportingText = { errorResponsable?.let { Text(it) } },
+                isError = errorResponsable != null,
+                trailingIcon = { if (errorResponsable != null) Icon(Icons.Default.Error, "Error", tint = MaterialTheme.colorScheme.error) },
+                supportingText = { errorResponsable?.let { Text(it) } },
                 modifier = Modifier.fillMaxWidth()
             )
             Button(

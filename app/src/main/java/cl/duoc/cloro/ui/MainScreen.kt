@@ -29,12 +29,18 @@ private fun iconoDe(pestana: String): ImageVector = when (pestana) {
     "Panel" -> Icons.Default.Home
     "Alertas" -> Icons.Default.Notifications
     "Registrar" -> Icons.Default.Add
+    "Puntos" -> Icons.Default.Place
     else -> Icons.Default.Info
 }
 
-/** Pantalla principal: barra de arriba, pestañas de abajo y el contenido de cada pestaña. */
 @Composable
-fun MainScreen(vm: AppViewModel, onPunto: (String) -> Unit, onAlerta: (Long) -> Unit, onSalir: () -> Unit) {
+fun MainScreen(
+    vm: AppViewModel,
+    onPunto: (String) -> Unit,
+    onAlerta: (Long) -> Unit,
+    onPerfil: () -> Unit,
+    onSalir: () -> Unit
+) {
     val usuario by vm.usuario.collectAsState()
     val u = usuario ?: return
     val internet by vm.internet.collectAsState()
@@ -42,9 +48,13 @@ fun MainScreen(vm: AppViewModel, onPunto: (String) -> Unit, onAlerta: (Long) -> 
     val snackbar = remember { SnackbarHostState() }
     MostrarMensajes(vm, snackbar)
 
-    // La jefatura solo consulta: no tiene la pestaña "Registrar"
-    val pestanas = if (u.rol == Rol.JEFATURA) listOf("Panel", "Alertas", "Análisis")
-    else listOf("Panel", "Alertas", "Registrar", "Análisis")
+    // 4 roles con pestañas diferenciadas
+    val pestanas = when (u.rol) {
+        Rol.OPERARIO -> listOf("Panel", "Alertas", "Registrar")
+        Rol.SUPERVISOR -> listOf("Panel", "Alertas", "Registrar", "Puntos", "Análisis")
+        Rol.JEFATURA -> listOf("Panel", "Alertas", "Análisis")
+        Rol.ADMINISTRADOR -> listOf("Panel", "Alertas", "Registrar", "Puntos", "Análisis")
+    }
     var seleccionada by remember { mutableIntStateOf(0) }
     val abiertas = alertas.count { it.estado != "CERRADA" }
 
@@ -62,6 +72,7 @@ fun MainScreen(vm: AppViewModel, onPunto: (String) -> Unit, onAlerta: (Long) -> 
                         Icon(if (internet) Icons.Default.Cloud else Icons.Default.CloudOff, "Internet simulado")
                     }
                     IconButton(onClick = { vm.actualizarAhora() }) { Icon(Icons.Default.Refresh, "Actualizar") }
+                    IconButton(onClick = onPerfil) { Icon(Icons.Default.AccountCircle, "Perfil") }
                     IconButton(onClick = onSalir) { Icon(Icons.AutoMirrored.Filled.Logout, "Salir") }
                 }
             )
@@ -85,12 +96,12 @@ fun MainScreen(vm: AppViewModel, onPunto: (String) -> Unit, onAlerta: (Long) -> 
         snackbarHost = { SnackbarHost(snackbar) }
     ) { padding ->
         Box(Modifier.padding(padding)) {
-            // Crossfade = al cambiar de pestaña, la anterior se desvanece y aparece la nueva
             Crossfade(targetState = pestanas[seleccionada.coerceAtMost(pestanas.lastIndex)], label = "pestanas") { pestana ->
                 when (pestana) {
                     "Panel" -> PanelTab(vm, onPunto)
                     "Alertas" -> AlertasTab(vm, onAlerta)
                     "Registrar" -> RegistrarTab(vm)
+                    "Puntos" -> PuntosCrudTab()
                     else -> AnalisisTab(vm)
                 }
             }
@@ -98,7 +109,6 @@ fun MainScreen(vm: AppViewModel, onPunto: (String) -> Unit, onAlerta: (Long) -> 
     }
 }
 
-/** Pestaña "Panel": resumen de estados, API externa, microservicios y puntos por granja. */
 @Composable
 fun PanelTab(vm: AppViewModel, onPunto: (String) -> Unit) {
     val puntos by vm.puntos.collectAsState()
@@ -113,7 +123,6 @@ fun PanelTab(vm: AppViewModel, onPunto: (String) -> Unit) {
     fun contar(e: Reglas.Estado) = puntos.count { it.ultima?.estado == e.name }
 
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        // Tres tarjetas con la cantidad de puntos normales, en advertencia y críticos
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Resumen("Normales", contar(Reglas.Estado.NORMAL), colorEstado(Reglas.Estado.NORMAL), Modifier.weight(1f))
@@ -121,7 +130,6 @@ fun PanelTab(vm: AppViewModel, onPunto: (String) -> Unit) {
                 Resumen("Críticos", contar(Reglas.Estado.CRITICO), colorEstado(Reglas.Estado.CRITICO), Modifier.weight(1f))
             }
         }
-        // Aviso de "sin conexión" (aparece y desaparece solo)
         item {
             AnimatedVisibility(!internet || pendientes > 0) {
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer)) {
@@ -133,11 +141,9 @@ fun PanelTab(vm: AppViewModel, onPunto: (String) -> Unit) {
                 }
             }
         }
-        // API Externa (Open-Meteo) + CRUD real con los 4 microservicios en MySQL
         item {
             PanelRemotoSection()
         }
-        // Puntos agrupados por granja
         puntos.groupBy { it.punto.granja }.forEach { (granja, lista) ->
             item { Text(granja, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
             items(lista, key = { it.punto.codigo }) { TarjetaPunto(it) { onPunto(it.punto.codigo) } }
@@ -147,7 +153,6 @@ fun PanelTab(vm: AppViewModel, onPunto: (String) -> Unit) {
 
 @Composable
 private fun Resumen(titulo: String, cantidad: Int, color: Color, modifier: Modifier) {
-    // animateIntAsState = el número sube o baja contando hasta el nuevo valor
     val numero by animateIntAsState(cantidad, label = "numero")
     Card(modifier, colors = CardDefaults.cardColors(containerColor = color.copy(alpha = 0.15f))) {
         Column(Modifier.padding(12.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -161,7 +166,6 @@ private fun Resumen(titulo: String, cantidad: Int, color: Color, modifier: Modif
 private fun TarjetaPunto(p: PuntoConMedicion, alTocar: () -> Unit) {
     val estado = estadoDe(p.ultima)
     val colorFinal = estado?.let { colorEstado(it) } ?: MaterialTheme.colorScheme.outline
-    // animateColorAsState = el color cambia suave (ej: de verde a rojo) en vez de saltar
     val color by animateColorAsState(colorFinal, label = "color")
     Card(onClick = alTocar) {
         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {

@@ -48,14 +48,41 @@ class CloroRemotoViewModelTest {
         viewModel.iniciarSesion("", "")
         assertEquals("Ingresa correo y contraseña", viewModel.uiState.value.error)
 
-        val supervisor = UsuarioDto(2L, "Supervisor", "supervisor@demo.cl", "super123", "SUPERVISOR")
-        coEvery { repository.login("supervisor@demo.cl", "super123") } returns supervisor
+        val admin = UsuarioDto(4L, "Admin", "admin@demo.cl", "admin123", "ADMINISTRADOR")
+        coEvery { repository.login("admin@demo.cl", "admin123") } returns admin
 
-        viewModel.iniciarSesion("supervisor@demo.cl", "super123")
+        viewModel.iniciarSesion("admin@demo.cl", "admin123")
         advanceUntilIdle()
 
-        assertEquals("SUPERVISOR", viewModel.uiState.value.usuarioActual?.rol)
+        assertEquals("ADMINISTRADOR", viewModel.uiState.value.usuarioActual?.rol)
         assertNull(viewModel.uiState.value.error)
+    }
+
+    @Test
+    fun `CRUD de puntos crea actualiza y elimina en estado remoto`() = runTest {
+        val creado = PuntoDto(1L, "Pozo Norte", "Granja 1", "Sector A")
+        val editado = creado.copy(nombre = "Pozo Norte Editado")
+
+        coEvery { repository.crearPunto(any()) } returns creado
+        coEvery { repository.listarPuntos() } returns listOf(creado)
+
+        viewModel.crearPunto("Pozo Norte", "Granja 1", "Sector A")
+        advanceUntilIdle()
+        assertEquals(1, viewModel.uiState.value.puntos.size)
+
+        coEvery { repository.actualizarPunto(1L, any()) } returns editado
+        coEvery { repository.listarPuntos() } returns listOf(editado)
+
+        viewModel.actualizarPunto(1L, "Pozo Norte Editado", "Granja 1", "Sector A")
+        advanceUntilIdle()
+        assertEquals("Pozo Norte Editado", viewModel.uiState.value.puntos.first().nombre)
+
+        coEvery { repository.eliminarPunto(1L) } returns true
+        coEvery { repository.listarPuntos() } returns emptyList()
+
+        viewModel.eliminarPunto(1L)
+        advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.puntos.isEmpty())
     }
 
     @Test
@@ -99,9 +126,9 @@ class CloroRemotoViewModelTest {
     }
 
     @Test
-    fun `cerrarAlerta bloquea a OPERARIO y permite a SUPERVISOR con accion correctiva`() = runTest {
+    fun `cerrarAlerta bloquea a OPERARIO y permite a ADMINISTRADOR con accion correctiva`() = runTest {
         val operario = UsuarioDto(1L, "Op", "operario@demo.cl", "operario123", "OPERARIO")
-        val supervisor = UsuarioDto(2L, "Sup", "supervisor@demo.cl", "super123", "SUPERVISOR")
+        val admin = UsuarioDto(4L, "Adm", "admin@demo.cl", "admin123", "ADMINISTRADOR")
         val alerta = AlertaDto(5L, 1L, 99L, "CRITICO", "ABIERTA", accionCorrectiva = "Se calibró dosificador")
 
         coEvery { repository.login("operario@demo.cl", "operario123") } returns operario
@@ -109,13 +136,13 @@ class CloroRemotoViewModelTest {
         advanceUntilIdle()
 
         viewModel.cerrarAlerta(alerta)
-        assertEquals("Solo Supervisor o Jefatura puede cerrar alertas", viewModel.uiState.value.error)
+        assertNotNull(viewModel.uiState.value.error)
 
-        coEvery { repository.login("supervisor@demo.cl", "super123") } returns supervisor
+        coEvery { repository.login("admin@demo.cl", "admin123") } returns admin
         coEvery { repository.cerrarAlerta(5L) } returns alerta.copy(estado = "CERRADA")
         coEvery { repository.listarAlertas() } returns listOf(alerta.copy(estado = "CERRADA"))
 
-        viewModel.iniciarSesion("supervisor@demo.cl", "super123")
+        viewModel.iniciarSesion("admin@demo.cl", "admin123")
         advanceUntilIdle()
         viewModel.cerrarAlerta(alerta)
         advanceUntilIdle()

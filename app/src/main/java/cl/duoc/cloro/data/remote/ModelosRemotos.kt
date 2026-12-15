@@ -15,6 +15,11 @@ data class LoginRequest(
     val password: String
 )
 
+data class RecuperarPasswordRequest(
+    val correo: String,
+    val nuevaPassword: String
+)
+
 data class PuntoDto(
     val id: Long? = null,
     val nombre: String,

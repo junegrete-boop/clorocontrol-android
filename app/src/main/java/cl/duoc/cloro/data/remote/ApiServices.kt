@@ -11,7 +11,10 @@ interface UsuariosApi {
     suspend fun login(@Body body: LoginRequest): Response<UsuarioDto>
 
     @POST("api/usuarios")
-    suspend fun crear(@Body usuario: UsuarioDto): UsuarioDto
+    suspend fun crear(@Body usuario: UsuarioDto): Response<UsuarioDto>
+
+    @PUT("api/usuarios/recuperar-password")
+    suspend fun recuperarPassword(@Body body: RecuperarPasswordRequest): Response<UsuarioDto>
 
     @PUT("api/usuarios/{id}")
     suspend fun actualizar(@Path("id") id: Long, @Body usuario: UsuarioDto): UsuarioDto

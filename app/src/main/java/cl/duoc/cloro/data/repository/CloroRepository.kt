@@ -14,6 +14,14 @@ class CloroRepository(
         return if (res.isSuccessful) res.body() else null
     }
     suspend fun listarUsuarios(): List<UsuarioDto> = usuariosApi.listar()
+    suspend fun registrarUsuario(usuario: UsuarioDto): UsuarioDto? {
+        val res = usuariosApi.crear(usuario)
+        return if (res.isSuccessful) res.body() else null
+    }
+    suspend fun recuperarPassword(correo: String, nuevaPassword: String): Boolean =
+        usuariosApi.recuperarPassword(RecuperarPasswordRequest(correo, nuevaPassword)).isSuccessful
+    suspend fun actualizarUsuario(id: Long, usuario: UsuarioDto): UsuarioDto = usuariosApi.actualizar(id, usuario)
+    suspend fun eliminarUsuario(id: Long): Boolean = usuariosApi.eliminar(id).isSuccessful
 
     suspend fun listarPuntos(): List<PuntoDto> = puntosApi.listar()
     suspend fun crearPunto(punto: PuntoDto): PuntoDto = puntosApi.crear(punto)

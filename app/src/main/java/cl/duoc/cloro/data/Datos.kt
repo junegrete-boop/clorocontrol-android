@@ -4,10 +4,6 @@ import android.content.Context
 import androidx.room.*
 import kotlinx.coroutines.flow.Flow
 
-// =====================================================================
-//  TABLAS DE LA BASE DE DATOS (Room). Cada "data class" = una tabla.
-// =====================================================================
-
 @Entity(tableName = "puntos")
 data class Punto(
     @PrimaryKey val codigo: String,
@@ -23,9 +19,9 @@ data class Medicion(
     val codigoPunto: String,
     val ppm: Double,
     val fecha: Long,
-    val estado: String,                // NORMAL | ADVERTENCIA | CRITICO
-    val origen: String,                // API | MANUAL
-    val sincronizada: Boolean = true,  // false = guardada sin conexión
+    val estado: String,
+    val origen: String,
+    val sincronizada: Boolean = true,
     val lat: Double? = null,
     val lon: Double? = null,
     val autor: String = "API",
@@ -37,10 +33,10 @@ data class Alerta(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val codigoPunto: String,
     val ppm: Double,
-    val desviacion: String,            // INSUFICIENTE | EXCESIVO
-    val gravedad: String,              // ADVERTENCIA | CRITICO
+    val desviacion: String,
+    val gravedad: String,
     val fecha: Long,
-    val estado: String = "ABIERTA",    // ABIERTA | EN_GESTION | CERRADA
+    val estado: String = "ABIERTA",
     val fechaCierre: Long? = null,
     val cerradaPor: String? = null
 )
@@ -55,7 +51,6 @@ data class Accion(
     val fecha: Long
 )
 
-/** No es tabla: es el resultado de la consulta de estadísticas. */
 data class Estadistica(
     val codigoPunto: String,
     val promedio: Double,
@@ -64,18 +59,19 @@ data class Estadistica(
     val total: Int
 )
 
-// =====================================================================
-//  CONSULTAS (DAO). Cada función = una consulta SQL.
-//  "Flow" = la pantalla se actualiza sola cuando cambian los datos.
-// =====================================================================
-
 @Dao
 interface PuntoDao {
     @Query("SELECT * FROM puntos ORDER BY granja, codigo")
     fun observarTodos(): Flow<List<Punto>>
 
-    @Insert
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertar(p: Punto)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertarTodos(lista: List<Punto>)
+
+    @Query("DELETE FROM puntos WHERE codigo = :codigo")
+    suspend fun eliminarPorCodigo(codigo: String)
 
     @Query("SELECT COUNT(*) FROM puntos")
     suspend fun contar(): Int
@@ -92,11 +88,9 @@ interface MedicionDao {
     @Update
     suspend fun actualizar(m: Medicion)
 
-    // La última medición de cada punto
     @Query("SELECT * FROM mediciones WHERE id IN (SELECT MAX(id) FROM mediciones GROUP BY codigoPunto)")
     fun observarUltimas(): Flow<List<Medicion>>
 
-    // Historial de un punto desde cierta fecha
     @Query("SELECT * FROM mediciones WHERE codigoPunto = :codigo AND fecha >= :desde ORDER BY fecha ASC")
     fun observarDesde(codigo: String, desde: Long): Flow<List<Medicion>>
 
@@ -109,10 +103,9 @@ interface MedicionDao {
     @Query("SELECT * FROM mediciones WHERE codigoPunto = :codigo ORDER BY id DESC LIMIT 1")
     suspend fun ultimaDe(codigo: String): Medicion?
 
-    // Promedio, máximo y mínimo por punto
     @Query(
         "SELECT codigoPunto, AVG(ppm) AS promedio, MAX(ppm) AS maximo, MIN(ppm) AS minimo, COUNT(*) AS total " +
-            "FROM mediciones WHERE fecha >= :desde GROUP BY codigoPunto"
+                "FROM mediciones WHERE fecha >= :desde GROUP BY codigoPunto"
     )
     fun observarEstadisticas(desde: Long): Flow<List<Estadistica>>
 }
@@ -134,7 +127,6 @@ interface AlertaDao {
     @Query("SELECT * FROM alertas WHERE id = :id")
     suspend fun obtener(id: Long): Alerta?
 
-    // ¿Ya hay una alerta abierta de este tipo en este punto?
     @Query("SELECT * FROM alertas WHERE codigoPunto = :codigo AND desviacion = :desviacion AND estado != 'CERRADA' LIMIT 1")
     suspend fun abiertaDe(codigo: String, desviacion: String): Alerta?
 }
@@ -151,10 +143,6 @@ interface AccionDao {
     suspend fun contar(alertaId: Long): Int
 }
 
-// =====================================================================
-//  LA BASE DE DATOS (junta tablas y consultas)
-// =====================================================================
-
 @Database(
     entities = [Punto::class, Medicion::class, Alerta::class, Accion::class],
     version = 1,
@@ -169,7 +157,6 @@ abstract class AppDatabase : RoomDatabase() {
     companion object {
         @Volatile private var instancia: AppDatabase? = null
 
-        // Siempre devuelve la misma base de datos (solo se crea una vez)
         fun obtener(ctx: Context): AppDatabase = instancia ?: synchronized(this) {
             instancia ?: Room.databaseBuilder(ctx.applicationContext, AppDatabase::class.java, "aquacloro.db")
                 .build().also { instancia = it }
@@ -177,39 +164,43 @@ abstract class AppDatabase : RoomDatabase() {
     }
 }
 
-// =====================================================================
-//  USUARIOS Y PUNTOS FICTICIOS
-// =====================================================================
-
 enum class Rol(val nombre: String) {
-    OPERARIO("Operario"), SUPERVISOR("Supervisor"), JEFATURA("Jefatura")
+    OPERARIO("Operario"),
+    SUPERVISOR("Supervisor"),
+    JEFATURA("Jefatura"),
+    ADMINISTRADOR("Administrador")
 }
+
+fun rolDesdeTexto(valor: String): Rol =
+    Rol.entries.firstOrNull { it.name.equals(valor.trim(), ignoreCase = true) } ?: Rol.OPERARIO
 
 data class Usuario(
     val correo: String,
     val clave: String,
     val nombre: String,
     val rol: Rol,
-    val granjas: Set<String>   // granjas que puede ver
+    val granjas: Set<String>,
+    val remotoId: Long? = null
 )
 
 object DatosDemo {
     const val G1 = "Granja Tancor"
     const val G2 = "Granja Huechún"
     const val G3 = "Granja Los Lilenes"
+    val todasLasGranjas = setOf(G1, G2, G3)
 
-    val usuarios = listOf(
-        Usuario("operario@demo.cl", "operario123", "Pedro Soto", Rol.OPERARIO, setOf(G1)),
+    val usuarios = mutableListOf(
+        Usuario("operario@demo.cl", "operario123", "Pedro Soto", Rol.OPERARIO, setOf(G1), 1L),
         Usuario("operario2@demo.cl", "operario123", "María Pérez", Rol.OPERARIO, setOf(G2, G3)),
-        Usuario("supervisor@demo.cl", "super123", "Carla Rojas", Rol.SUPERVISOR, setOf(G1, G2)),
+        Usuario("supervisor@demo.cl", "super123", "Carla Rojas", Rol.SUPERVISOR, setOf(G1, G2), 2L),
         Usuario("supervisor2@demo.cl", "super123", "Luis Díaz", Rol.SUPERVISOR, setOf(G3)),
-        Usuario("jefatura@demo.cl", "jefe123", "Andrea Vidal", Rol.JEFATURA, setOf(G1, G2, G3))
+        Usuario("jefatura@demo.cl", "jefe123", "Andrea Vidal", Rol.JEFATURA, todasLasGranjas, 3L),
+        Usuario("admin@demo.cl", "admin123", "Carlos Méndez", Rol.ADMINISTRADOR, todasLasGranjas, 4L)
     )
 
     fun buscarUsuario(correo: String): Usuario? =
         usuarios.firstOrNull { it.correo.equals(correo.trim(), ignoreCase = true) }
 
-    // 3 granjas x 4 puntos = 12 puntos
     private val tipos = listOf("Tanque", "Línea de distribución", "Bebedero", "Bebedero")
     private val sectores = listOf("Norte", "Centro", "Sur", "Oriente")
 
