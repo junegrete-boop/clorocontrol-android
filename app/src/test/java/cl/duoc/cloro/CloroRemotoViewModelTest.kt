@@ -160,4 +160,55 @@ class CloroRemotoViewModelTest {
 
         assertTrue(viewModel.uiState.value.mediciones.isEmpty())
     }
+
+
+    @Test
+    fun `crearPunto rechaza nombre vacio`() {
+        viewModel.crearPunto("", "Granja Norte", "Sector A")
+
+        assertEquals(
+            "Nombre y granja son obligatorios",
+            viewModel.uiState.value.error
+        )
+
+        coVerify(exactly = 0) { repository.crearPunto(any()) }
+    }
+
+    @Test
+    fun `registrarAccionCorrectiva rechaza accion vacia`() {
+        viewModel.registrarAccionCorrectiva(5L, "")
+
+        assertEquals(
+            "Describe la acción correctiva",
+            viewModel.uiState.value.error
+        )
+
+        coVerify(exactly = 0) {
+            repository.registrarAccionAlerta(any(), any(), any())
+        }
+    }
+
+    @Test
+    fun `cerrarAlerta rechaza usuario sin permisos`() {
+        val alerta = AlertaDto(
+            5L,
+            1L,
+            99L,
+            "CRITICO",
+            "ABIERTA",
+            accionCorrectiva = "Se corrigio el problema"
+        )
+
+        viewModel.cerrarAlerta(alerta)
+
+        assertEquals(
+            "Solo Supervisor, Jefatura o Administrador puede cerrar alertas",
+            viewModel.uiState.value.error
+        )
+
+        coVerify(exactly = 0) {
+            repository.cerrarAlerta(any())
+        }
+    }
+
 }
